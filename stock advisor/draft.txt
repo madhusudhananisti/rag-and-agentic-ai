@@ -1,0 +1,222 @@
+Introduction
+=============
+This project aims to recommend stock prices BUY/SELL call based on history of stock prices over a sizeable period of time for a 
+given ticker symbol. The high level architecture of the project is given below,
+
+CLI
+↓
+Fetch NSE data
+↓
+Store in SQLite
+↓
+Calculate
+
+- RSI
+- Moving Average
+- MACD
+
+↓
+Decision Agent
+↓
+Output
+
+Ticker, Buy/Sell, Quantity
+
+The important components of this architecture include,
+1. CLI Interface
+2. Market Agent
+3. History Agent
+4. Technical Agent
+5. Portfolio Agent
+6. Decision Agent
+7. Output Agent
+
+The input to the system will be a CSV data with daily stock prices of a list of ticket symbols and its equivalent stock prices 
+for a that day.
+Example input:
+stock_price_01_12_2006.csv
+ticker_symbol, total_quantity, current_stock_price
+
+The expectation or output of the final agent recommendation would be to analyse the daily trend of the stock price of each ticker
+symbol, and based on the analysis and calculations, recommend BUY/SELL call for a any ticker symbol along with quantity to buy or
+sell.
+
+Description of components:
+==========================
+CLI Interface:
+==============
+    A simple command line interface where we run the program and generate the recommendations for a given daily csv input file.
+
+Market Agent:
+=============
+    The responsibility of Market Agent is to gather the following attributes from NSE/BSE market using python libraries yfinance, 
+nselib or nsepython,
+    Fetch:
+        -- NSE/BSE current data
+        -- Previous closing price
+        --  Volume
+        --  52-week high/low
+        --  Sector information
+    Example output of this agent is below:
+        {
+            "ticker":"RELIANCE",
+            "close":2550,
+            "volume":12000000,
+            "52_week_high":2890,
+            "52_week_low":2100
+        }
+
+History Agent:
+==============
+    The responsibility of History agent is to maintain the latest history for a given ticker symbol is MySQL or PostgresSQL database.
+
+    The example workflow of this agent is below:
+    Daily Run
+        ↓
+    Fetch latest market data
+        ↓
+    Insert into DB
+        ↓
+    Retrieve past 1 year data
+
+    The table structure of the sqlite or mysql will be like below,
+    CREATE TABLE stock_history (
+        id INTEGER PRIMARY KEY,
+        ticker VARCHAR(20),
+        date DATE,
+        close_price DECIMAL,
+        volume BIGINT
+    );
+
+Technical Agent:
+================
+    The responsibility of this agent is to analyse the trend and term it as either "bullish" or "bearish" based on the history data 
+accumulated in the previous step. 
+    The list of indicators to be calculated in this agent for the outcome would be:
+    --  20 Day Moving Average
+    --  50 Day Moving Average
+    --  200 Day Moving Average
+
+    --  RSI
+    --  MACD
+    --  Bollinger Bands
+    --  Volume Trend
+    Example:
+    RSI = 72
+
+    20 MA > 50 MA > 200 MA
+
+    Output:
+    {
+        "trend":"bullish",
+        "rsi":72,
+        "macd":"positive"
+    }
+
+Portfolio Agent:
+================
+    The responsibility of portfolio agent would be to calculate the following values based on input:
+    --  Current Value
+    --  Portfolio Allocation
+    --  Exposure
+    --  Risk Score    
+
+    Sample input:
+        {
+            "ticker":"RELIANCE",
+            "owned_quantity":100,
+            "current_price":2550
+        }
+    Output:
+        {
+            "position":"overweight",
+            "risk":"medium"
+        }
+
+Decision Agent:
+==============
+The responsibility of the decision agent is to use one of the LLMs either IBM watsonx.ai or open ai to decide the BUY/SELL call 
+based on the outputs of all the above agents.
+
+    Sample input:
+        {
+            "market_data":{},
+            "history":{},
+            "technical_analysis":{},
+            "portfolio":{}
+        }
+
+    Sample prompt:
+    You are a stock recommendation agent.
+
+    Rules:
+
+    1. Strong bullish trend -> BUY
+    2. RSI > 75 -> SELL
+    3. MACD negative -> SELL
+    4. Golden Cross -> BUY
+    5. High risk portfolio -> Reduce position
+
+    Output only JSON:
+        {
+            "action":"BUY|SELL|HOLD",
+            "quantity":number,
+            "reason":"short"
+        }
+
+Output Agent:
+=============
+The responsbility of this agent is to build a structured output as below:
+    Ticker     Action     Quantity
+--------------------------------
+    RELIANCE   BUY        25
+    TCS        SELL       10
+    INFY       BUY        50
+
+Sample output:
+==============
+[
+  {
+    "ticker":"RELIANCE",
+    "action":"BUY",
+    "quantity":25
+  }
+]
+
+The LangGraph State would look like below:
+
+    class StockState(TypedDict): 
+        ticker: str
+        total_quantity: int
+        current_price: float
+         
+        market_data: dict
+        history_data: dict
+        technical_analysis: dict
+        portfolio_data: dict
+         
+        recommendation: dict
+
+
+graph = StateGraph(StockState)
+
+graph.add_node("market_agent", market_agent)
+graph.add_node("history_agent", history_agent)
+graph.add_node("technical_agent", technical_agent)
+graph.add_node("portfolio_agent", portfolio_agent)
+graph.add_node("decision_agent", decision_agent)
+
+graph.set_entry_point("market_agent")
+
+graph.add_edge("market_agent","history_agent")
+graph.add_edge("history_agent","technical_agent")
+graph.add_edge("technical_agent","portfolio_agent")
+graph.add_edge("portfolio_agent","decision_agent")
+
+
+As a final recommendation, we can include RAG in our flow at a later period of time provided the initial MVP use case works fine with
+the above design. The RAG use case will try to fit the below data into a vector DB,
+--  Historical recommendations
+--  Quarterly earnings summaries
+--  News sentiment
+--  Corporate announcements
