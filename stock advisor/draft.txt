@@ -220,3 +220,36 @@ the above design. The RAG use case will try to fit the below data into a vector 
 --  Quarterly earnings summaries
 --  News sentiment
 --  Corporate announcements
+
+Input project structure
+=======================
+stock-advisor/
+│
+├── cli.py
+│
+├── agents/
+│   ├── market_agent.py
+│   ├── history_agent.py
+│   ├── technical_agent.py
+│   ├── portfolio_agent.py
+│   ├── decision_agent.py
+│
+├── graph/
+│   └── workflow.py
+│
+├── db/
+│   ├── models.py 
+│   └── stock.db
+│
+├── services/
+│   ├── nse_service.py
+│   ├── bse_service.py
+│   └── indicator_service.py
+│
+├── storage/
+│   └── embeddings/
+│
+├── prompts/
+│   └── decision_prompt.txt
+│
+└── requirements.txt
