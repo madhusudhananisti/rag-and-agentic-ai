@@ -17,7 +17,7 @@ class StockHistory(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     ticker = Column(String(20), nullable=False, index=True)
-    date = Column(Date, nullable=False, index=True)
+    date = Column(String(20), nullable=False, index=True)
     close_price = Column(Numeric(10, 2), nullable=False)
     volume = Column(BigInteger)
 
