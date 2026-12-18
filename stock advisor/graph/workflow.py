@@ -5,6 +5,8 @@ from services.indicator_service import IndicatorService
 from services.portfolio_service import PortfolioService
 from services.decision_service import DecisionService
 from langgraph.graph import StateGraph
+from agents.llm_agent import LLMReasoningAgent
+from langgraph.graph import END
 
 class StockAdvisorState(TypedDict):
     ticker: str
@@ -14,6 +16,24 @@ class StockAdvisorState(TypedDict):
     indicator_summary: dict
     portfolio_summary: dict
     recommendation: dict
+    llm_reasoning: str
+
+def llm_reasoning_node(state):
+
+    print("Generating LLM reasoning...")
+
+    agent = LLMReasoningAgent()
+
+    reasoning = agent.generate_reasoning(
+        ticker=state["ticker"],
+        indicator_summary=state["indicator_summary"],
+        portfolio_summary=state["portfolio_summary"],
+        recommendation=state["recommendation"]
+    )
+
+    return {
+        "llm_reasoning": reasoning
+    }
 
 def market_node(state):
     print("Fetching market data...")
@@ -97,17 +117,27 @@ def decision_node(state):
     return state
 
 def output_node(state):
-    recommendation = (
-        state["recommendation"]
-    )
-    print()
-    print("-" * 40)
-    print(
-        f"{state['ticker']} | "
-        f"{recommendation['action']} | "
-        f"{recommendation['quantity']}"
-    )
-    print("-" * 40)
+    recommendation = state["recommendation"]
+
+    ticker = state["ticker"]
+    action = recommendation["action"]
+    quantity = recommendation["quantity"]
+
+    # Prevent a zero-quantity BUY/SELL signal
+    if quantity == 0:
+        action = "HOLD"
+
+    print("\n=== Stock Recommendation ===")
+
+    print(f"{ticker} | {action} | {quantity}")
+
+    print("\n=== LLM Analysis ===")
+
+    print(state.get(
+        "llm_reasoning",
+        "Analysis unavailable"
+    ))
+
     return state
     
 
@@ -145,6 +175,11 @@ graph.add_node(
     output_node
 )
 
+graph.add_node(
+    "llm_reasoning",
+    llm_reasoning_node
+)
+
 graph.set_entry_point(
     "market"
 )
@@ -171,8 +206,15 @@ graph.add_edge(
 
 graph.add_edge(
     "decision",
+    "llm_reasoning"
+)
+
+graph.add_edge(
+    "llm_reasoning",
     "output"
 )
+
+graph.add_edge("output", END)
 
 workflow = graph.compile()
 
